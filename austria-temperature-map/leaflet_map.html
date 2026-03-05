@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Temperature Map Switcher</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css" />
+  <style>
+    html, body, #map { height: 100%; margin: 0; }
+    .legend {
+      background: white;
+      padding: 8px 12px;
+      line-height: 1.3em;
+      font-size: 16px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      box-shadow: 0 0 6px rgba(0,0,0,0.2);
+      position: relative; /* Allow moving with 'bottom' */
+      transition: bottom 0.3s ease-in-out; /* Smooth transition */
+    }
+    /* Style the layer control */
+    .leaflet-control-layers {
+      background: rgba(255, 255, 255, 0.95);
+      border-radius: 6px;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.4);
+      font-size: 0.9em;
+      padding: 4px 6px;  /* Reduce overall panel padding */
+    }
+    .leaflet-control-layers-expanded {
+      padding: 8px; /* Reduce padding */
+      min-width: 260px; /* Reduce min-width */
+    }
+    .leaflet-control-layers label {
+      margin: 1px 0;  /* Reduce space between lines */
+      padding: 2px;   /* Reduce padding around each item */
+      line-height: 0.8;  /* Reduce line height to 0.8 */
+    }
+    /* Add visual dividers in layer control */
+    .leaflet-control-layers-overlays {
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+    }
+    .leaflet-control-layers-base {
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+    }
+    .layer-divider {
+      height: 1px;
+      background-color: #ddd;
+      margin: 8px 0;
+      width: 100%;
+    }
+    /* Custom styling for temperature layer labels */
+    .temp-layer-label {
+      display: block;
+      margin: 10px 0;
+    }
+    .temp-layer-title {
+      font-weight: bold;
+      font-size: 17px;
+      margin-bottom: 3px;
+    }
+    .temp-layer-subtitle {
+      font-size: 13px;
+      color: #000;
+      line-height: 1.3;
+      margin-left: 20px;
+    }
+    .max-temp-title {
+      color: #d73027;
+    }
+    .min-temp-title {
+      color: #313695;
+    }
+    /* Increase popup text size */
+    .leaflet-popup-content {
+      font-size: 16px;
+    }
+    /* Simple geocoder styling - just the magnifier icon */
+    .leaflet-control-geocoder {
+      font-size: 16px;
+    }
+    .custom-layer-section {
+      margin: 8px 0;
+    }
+    .custom-layer-section label {
+      display: block;
+      margin: 6px 0;
+      font-weight: normal;
+      line-height: 1.4;
+      cursor: pointer;
+    }
+    .custom-layer-section input {
+      margin-right: 8px;
+    }
+    .info {
+        padding: 6px 8px;
+        font: 14px/16px Arial, Helvetica, sans-serif;
+        background: white;
+        background: rgba(255,255,255,0.8);
+        box-shadow: 0 0 15px rgba(0,0,0,0.2);
+        border-radius: 5px;
+        position: relative;
+    }
+    .close-button {
+        position: absolute;
+        top: 6px;
+        right: 8px;
+        cursor: pointer;
+        font-size: 20px;
+        color: #666;
+        display: none;
+        padding: 5px;
+        border: none;
+        background: none;
+    }
+    .close-button:hover, .close-button:focus {
+        color: #333;
+        outline: 2px solid #666;
+        border-radius: 3px;
+    }
+    .info h4 {
+        margin: 0 0 5px;
+        color: #777;
+    }
+    .info-content {
+        display: none;
+        margin-top: 10px;
+    }
+    .info-toggle {
+        cursor: pointer;
+        color: #0078A8;
+        text-decoration: underline;
+        background: none;
+        border: none;
+        padding: 0;
+        font: inherit;
+        margin: 0;
+    }
+    .info-toggle:hover, .info-toggle:focus {
+        color: #005580;
+        outline: 2px solid #0078A8;
+        border-radius: 3px;
+    }
+    /* Improve radio button accessibility */
+    .leaflet-control-layers input[type="radio"] {
+        opacity: 1;
+        width: auto;
+        height: auto;
+        margin-right: 5px;
+    }
+    .leaflet-control-layers label:focus-within {
+        outline: 2px solid #0078A8;
+        border-radius: 3px;
+    }
+    .leaflet-control-layers-selector {
+        cursor: pointer;
+    }
+    .leaflet-control-layers-list {
+        margin-bottom: 0;  /* Remove extra bottom margin */
+    }
+    .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0,0,0,0);
+        border: 0;
+    }
+    /* Enhance focus visibility */
+    .leaflet-control-layers input[type="radio"]:focus + span {
+        outline: 2px solid #0078A8;
+        border-radius: 2px;
+    }
+    .leaflet-container:focus {
+        outline: 2px solid #0078A8;
+    }
+    .info-container {
+        display: flex;
+        gap: 10px;
+    }
+  </style>
+</head>
+<body>
+<div id="map" role="application" aria-label="Interactive temperature map of Austria">
+    <div class="sr-only">Temperature map of Austria showing maximum and minimum temperatures from 2015-2024. Use arrow keys to pan, plus and minus to zoom, and tab to access controls.</div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+<script src="https://unpkg.com/leaflet.vectorgrid@latest/dist/Leaflet.VectorGrid.bundled.js"></script>
+
+<script>
+  // Create base map layer (OSM only)
+  var osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
+    zIndex: 1
+  });
+
+  // Create temperature layers
+  var maxTempLayer = L.tileLayer('tiles_leaflet_max/{z}/{x}/{y}.png', {
+    opacity: 0.8, tileSize: 256, minZoom: 7, maxZoom: 13, noWrap: true, zIndex: 15
+  });
+
+  var minTempLayer = L.tileLayer('tiles_leaflet_min/{z}/{x}/{y}.png', {
+    opacity: 0.8, tileSize: 256, minZoom: 7, maxZoom: 13, noWrap: true, zIndex: 15
+  });
+
+  // Create labels layer (geographical names on top)
+  var labelsLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png', {
+    attribution: '© OpenStreetMap contributors © CARTO',
+    opacity: 0.8,
+    zIndex: 25
+  });
+
+  // Initialize map
+  var map = L.map('map', {
+    center: [48.2082, 16.3738],
+    zoom: 11,
+    minZoom: 7,
+    maxZoom: 13,
+    layers: [osmLayer, maxTempLayer, labelsLayer]
+  });
+
+  let currentLayer = 'max';
+
+  // Define layers with proper structure for custom ordering
+  var baseLayers = {
+    "<span style='color: #d73027;'>Maximum</span> Temperature (°C)": maxTempLayer,
+    "<span style='color: #4575b4;'>Minimum</span> Temperature (°C)": minTempLayer
+  };
+
+  var overlayLayers = {
+    "Labels": labelsLayer,
+    "<div class='layer-divider'></div>Base Map": osmLayer
+  };
+
+  // Remove the default layer control and create custom one
+  // var layerControl = L.control.layers(baseLayers, overlayLayers, {
+  //   collapsed: false,
+  //   position: 'topright'
+  // }).addTo(map);
+
+  // Create custom layer control
+  var customLayerControl = L.control({position: 'topright'});
+  customLayerControl.onAdd = function () {
+    var div = L.DomUtil.create('div', 'leaflet-control-layers leaflet-control-layers-expanded');
+    div.innerHTML = `
+      <div class="custom-layer-section">
+        <label><input type="checkbox" id="labels-layer" checked> Labels</label>
+      </div>
+      <div class="layer-divider"></div>
+      <div class="custom-layer-section">
+        <label><input type="radio" name="temp-layer" id="max-temp" checked> <span style='color: #d73027;'>Maximum</span> Temperature (°C)</label>
+        <label><input type="radio" name="temp-layer" id="min-temp"> <span style='color: #4575b4;'>Minimum</span> Temperature (°C)</label>
+      </div>
+      <div class="layer-divider"></div>
+      <div class="custom-layer-section">
+        <label><input type="checkbox" id="base-map" checked> Base Map</label>
+      </div>
+    `;
+    
+    // Prevent map events when clicking on control
+    L.DomEvent.disableClickPropagation(div);
+    
+    return div;
+  };
+  customLayerControl.addTo(map);
+
+  // Add event listeners for custom layer control
+  setTimeout(function() {
+    // Labels layer checkbox - set as checked by default
+    var labelsCheckbox = document.getElementById('labels-layer');
+    if (labelsCheckbox) {
+      labelsCheckbox.checked = true;
+      labelsCheckbox.addEventListener('change', function(e) {
+        if (e.target.checked) {
+          map.addLayer(labelsLayer);
+        } else {
+          map.removeLayer(labelsLayer);
+        }
+      });
+    }
+
+    // Base map checkbox
+    var baseMapCheckbox = document.getElementById('base-map');
+    if (baseMapCheckbox) {
+      baseMapCheckbox.addEventListener('change', function(e) {
+        if (e.target.checked) {
+          map.addLayer(osmLayer);
+          osmLayer.bringToBack();
+        } else {
+          map.removeLayer(osmLayer);
+        }
+      });
+    }
+
+    // Temperature layer radio buttons
+    document.getElementById('max-temp').addEventListener('change', function(e) {
+      if (e.target.checked) {
+        map.removeLayer(minTempLayer);
+        map.addLayer(maxTempLayer);
+        currentLayer = 'max';
+        updateDynamicLegend();
+      }
+    });
+
+    document.getElementById('min-temp').addEventListener('change', function(e) {
+      if (e.target.checked) {
+        map.removeLayer(maxTempLayer);
+        map.addLayer(minTempLayer);
+        currentLayer = 'min';
+        updateDynamicLegend();
+      }
+    });
+  }, 100);
+
+  // Add event listeners for layer changes
+  map.on('baselayerchange', function(e) {
+    // Handle temperature layer changes (radio buttons)
+    if (e.layer === maxTempLayer) {
+      currentLayer = 'max';
+      updateDynamicLegend();
+    } else if (e.layer === minTempLayer) {
+      currentLayer = 'min';
+      updateDynamicLegend();
+    }
+  });
+
+  map.on('overlayadd', function(e) {
+    // Handle overlay additions
+    if (e.layer === osmLayer) {
+      // Push base layer to the back so temperature layers stay on top
+      osmLayer.bringToBack();
+    } else if (e.layer === labelsLayer) {
+      // Ensure labels layer stays on top of everything
+      labelsLayer.bringToFront();
+    }
+  });
+
+  map.on('overlayremove', function(e) {
+    // Handle overlay removal
+    // No special action needed for layer removal
+  });
+
+  // Ensure proper layer ordering on initial load
+  setTimeout(function() {
+    if (map.hasLayer(osmLayer)) {
+      osmLayer.bringToBack();
+    }
+    if (map.hasLayer(labelsLayer)) {
+      labelsLayer.bringToFront();
+    }
+  }, 100);
+
+  var legend = L.control({position: 'bottomright'});
+  legend.onAdd = function () {
+    var div = L.DomUtil.create('div', 'legend');
+    div.innerHTML = `
+      <strong id="legend-title" style="font-size: 17px;">Max Temperature (°C):</strong><br>
+      <div style="display: flex; align-items: center; margin-top: 8px;">
+        <span id="legend-min" style="margin-right: 10px; font-size: 15px; font-weight: bold;">0.0</span>
+        <canvas id="legend-canvas" width="300" height="24"></canvas>
+        <span id="legend-max" style="margin-left: 10px; font-size: 15px; font-weight: bold;">0.0</span>
+      </div>
+    `;
+    return div;
+  };
+  legend.addTo(map);
+
+  const tileStats = { max: {}, min: {} };
+  const zoomLevels = [7, 8, 9, 10, 11, 12, 13];
+  const jsonPromises = [];
+
+  zoomLevels.forEach(z => {
+    jsonPromises.push(
+      fetch(`json_tile_values/tile_stats_max_temp_z${z}.json`)
+        .then(res => res.json()).then(data => tileStats.max[z] = data)
+    );
+    jsonPromises.push(
+      fetch(`json_tile_values/tile_stats_min_temp_z${z}.json`)
+        .then(res => res.json()).then(data => tileStats.min[z] = data)
+    );
+  });
+
+  Promise.all(jsonPromises).then(() => {
+    map.on('moveend zoomend', updateDynamicLegend);
+    // Add a small delay to ensure DOM elements are ready
+    setTimeout(updateDynamicLegend, 100);
+  });
+
+  function updateDynamicLegend() {
+    const bounds = map.getBounds();
+    const zoom = map.getZoom();
+    const zstats = tileStats[currentLayer][zoom];
+    if (!zstats) {
+      console.log('No tile stats available for zoom level', zoom);
+      return;
+    }
+
+    const tileSize = 256;
+    const nw = map.project(bounds.getNorthWest(), zoom).divideBy(tileSize).floor();
+    const se = map.project(bounds.getSouthEast(), zoom).divideBy(tileSize).floor();
+    const colorPoints = [];
+    let min = Infinity, max = -Infinity;
+
+    for (let x = nw.x; x <= se.x; x++) {
+      for (let y = nw.y; y <= se.y; y++) {
+        const key = `${zoom}/${x}/${y}`;
+        const tile = zstats[key];
+        if (tile) {
+          min = Math.min(min, tile.min);
+          max = Math.max(max, tile.max);
+          
+          // Add color points from min_color and max_color
+          if (tile.min_color && tile.max_color) {
+            const minColor = `rgba(${tile.min_color[0]}, ${tile.min_color[1]}, ${tile.min_color[2]}, ${tile.min_color[3]/255})`;
+            const maxColor = `rgba(${tile.max_color[0]}, ${tile.max_color[1]}, ${tile.max_color[2]}, ${tile.max_color[3]/255})`;
+            
+            colorPoints.push({ value: tile.min, color: minColor });
+            colorPoints.push({ value: tile.max, color: maxColor });
+          }
+        }
+      }
+    }
+
+    if (min === Infinity || max === -Infinity) {
+      console.log('No valid temperature data found');
+      return;
+    }
+
+    const titleElement = document.getElementById('legend-title');
+    const minElement = document.getElementById('legend-min');
+    const maxElement = document.getElementById('legend-max');
+    
+    if (titleElement) {
+      titleElement.innerText = (currentLayer === 'max' ? 'Max Temperature' : 'Min Temperature') + ' (°C):';
+    }
+    
+    if (minElement) {
+      if (currentLayer === 'max') {
+        minElement.innerText = '+' + min.toFixed(1);
+      } else {
+        minElement.innerText = min.toFixed(1);
+      }
+    }
+    
+    if (maxElement) {
+      if (currentLayer === 'max') {
+        maxElement.innerText = '+' + max.toFixed(1);
+      } else {
+        maxElement.innerText = max.toFixed(1);
+      }
+    }
+
+    if (colorPoints.length === 0) {
+      console.log('No color data available for current tiles');
+      return;
+    }
+    
+    // Sort color points by temperature value and remove duplicates
+    const uniqueColorPoints = new Map();
+    colorPoints.forEach(point => {
+      const key = point.value.toFixed(2);
+      if (!uniqueColorPoints.has(key)) {
+        uniqueColorPoints.set(key, point);
+      }
+    });
+    
+    const sortedColorPoints = Array.from(uniqueColorPoints.values())
+      .sort((a, b) => a.value - b.value);
+    
+    drawColorRamp(sortedColorPoints, min, max);
+  }
+
+  function drawColorRamp(ramp, minVal, maxVal) {
+    const canvas = document.getElementById('legend-canvas');
+    if (!canvas) {
+      console.warn('Legend canvas not found');
+      return;
+    }
+    
+    const ctx = canvas.getContext('2d');
+    const width = canvas.width;
+    const height = canvas.height;
+    
+    if (width === 0 || height === 0) {
+      console.warn('Canvas has zero dimensions');
+      return;
+    }
+    
+    if (!ramp || ramp.length === 0) {
+      console.warn('No color ramp data available');
+      return;
+    }
+    
+    const gradient = ctx.createLinearGradient(0, 0, width, 0);
+
+    ramp.sort((a, b) => a.value - b.value).forEach(stop => {
+      const t = (stop.value - minVal) / (maxVal - minVal);
+      gradient.addColorStop(Math.min(Math.max(t, 0), 1), stop.color);
+    });
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  // Make geocoder control accessible
+  var geocoder = L.Control.geocoder({
+    defaultMarkGeocode: false,
+    position: 'topleft',
+    collapsed: true,
+    placeholder: 'Search location...',
+    geocoder: new L.Control.Geocoder.Nominatim({
+      geocodingQueryParams: {
+        countrycodes: 'at',  // Limit to Austria
+        viewbox: '9.53,46.37,17.17,49.02',  // Bounding box for Austria
+        bounded: 1
+      }
+    })
+  }).addTo(map);
+
+  // Add keyboard support for geocoder, with a delay to prevent race conditions
+  function setupGeocoderAccessibility() {
+    var container = geocoder.getContainer();
+    // If the container isn't rendered yet, wait a moment and try again.
+    if (!container) {
+      setTimeout(setupGeocoderAccessibility, 100);
+      return;
+    }
+    
+    var input = container.querySelector('input');
+    var button = container.querySelector('.leaflet-control-geocoder-icon');
+    
+    if (input) {
+      input.setAttribute('role', 'searchbox');
+      input.setAttribute('aria-label', 'Search for a location in Austria');
+      
+      input.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (input.value.trim()) {
+            geocoder._geocode(input.value);
+          }
+        }
+      });
+    }
+    
+    if (button) {
+      button.setAttribute('role', 'button');
+      button.setAttribute('tabindex', '0');
+      button.setAttribute('aria-label', 'Search');
+      
+      button.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          // This is the most reliable way to trigger the plugin's own logic.
+          button.click();
+        }
+      });
+    }
+  }
+
+  // Kick off the accessibility setup after a short delay.
+  setTimeout(setupGeocoderAccessibility, 100);
+
+  geocoder.on('markgeocode', function(e) {
+    // Announce result to screen readers
+    var announcement = document.createElement('div');
+    announcement.setAttribute('role', 'status');
+    announcement.setAttribute('aria-live', 'polite');
+    announcement.className = 'sr-only';
+    announcement.textContent = 'Found location: ' + e.geocode.name;
+    document.body.appendChild(announcement);
+    setTimeout(function() {
+      document.body.removeChild(announcement);
+    }, 1000);
+
+    map.fitBounds(e.geocode.bbox);
+  });
+
+  // Load pixel temperature lookup data
+  let pixelTemperatureData = null;
+  fetch('json_tile_values/pixel_temperature_lookup_optimized.json')
+    .then(res => res.json())
+    .then(data => {
+      pixelTemperatureData = data.temp_data; // Extract the temp_data object
+      console.log('Loaded temperature data for', Object.keys(pixelTemperatureData).length, 'coordinates');
+    })
+    .catch(err => console.error('Failed to load pixel temperature data:', err));
+
+  // Add click event to show temperature data at clicked location
+  map.on('click', function(e) {
+    const lat = e.latlng.lat;
+    const lng = e.latlng.lng;
+    
+    console.log('Clicked at:', lat, lng);
+    
+    if (!pixelTemperatureData) {
+      L.popup()
+        .setLatLng(e.latlng)
+        .setContent('<div style="font-family: sans-serif; font-size: 16px;">Temperature data not loaded yet</div>')
+        .openOn(map);
+      return;
+    }
+    
+    console.log('Pixel data available, searching for coordinates...');
+    
+    // Find the closest coordinate in the data
+    let closestKey = null;
+    let minDistance = Infinity;
+    const searchRadius = 0.01; // Search within ~1km radius
+    
+    // First try exact match with different rounding
+    for (let precision = 6; precision >= 3; precision--) {
+      const latRounded = parseFloat(lat.toFixed(precision));
+      const lngRounded = parseFloat(lng.toFixed(precision));
+      const coordKey = `${latRounded},${lngRounded}`;
+      
+      if (pixelTemperatureData[coordKey]) {
+        closestKey = coordKey;
+        break;
+      }
+    }
+    
+    // If no exact match, find nearest coordinate
+    if (!closestKey) {
+      for (const coordKey in pixelTemperatureData) {
+        const [coordLat, coordLng] = coordKey.split(',').map(parseFloat);
+        
+        // Skip if too far away
+        if (Math.abs(coordLat - lat) > searchRadius || Math.abs(coordLng - lng) > searchRadius) {
+          continue;
+        }
+        
+        const distance = Math.sqrt(
+          Math.pow(coordLat - lat, 2) + Math.pow(coordLng - lng, 2)
+        );
+        
+        if (distance < minDistance) {
+          minDistance = distance;
+          closestKey = coordKey;
+        }
+      }
+    }
+    
+    let popupContent = '';
+    
+    if (closestKey && pixelTemperatureData[closestKey]) {
+      const temperatureData = pixelTemperatureData[closestKey];
+      const minTemp = temperatureData[0];
+      const maxTemp = temperatureData[1];
+      
+      popupContent = '<div style="font-family: sans-serif; line-height: 1.4; font-size: 16px;">';
+      popupContent += '<strong style="font-size: 17px;">Temperature Data</strong><br>';
+      popupContent += `<span style="color: #313695; font-weight: bold;">Min Temperature:</span> ${minTemp.toFixed(1)}°C<br>`;
+      popupContent += `<span style="color: #d73027; font-weight: bold;">Max Temperature:</span> +${maxTemp.toFixed(1)}°C`;
+      popupContent += '</div>';
+    } else {
+      popupContent = '<div style="font-family: sans-serif; font-size: 16px;">No data</div>';
+    }
+    
+    L.popup()
+      .setLatLng(e.latlng)
+      .setContent(popupContent)
+      .openOn(map);
+  });
+
+  // Create info and accessibility controls
+  var infoContainer = L.control({position: 'bottomleft'});
+
+  infoContainer.onAdd = function(map) {
+      const container = L.DomUtil.create('div', 'info-container');
+
+      // Helper function to adjust legend position
+      function adjustLegendPosition() {
+          const legendEl = legend.getContainer();
+          if (!legendEl) return;
+
+          const infoContent = document.getElementById('info-panel-content');
+          const accessContent = document.getElementById('accessibility-panel-content');
+
+          const isInfoExpanded = infoContent && infoContent.style.display === 'block';
+          const isAccessExpanded = accessContent && accessContent.style.display === 'block';
+
+          if (isInfoExpanded || isAccessExpanded) {
+              const infoContainerHeight = container.clientHeight;
+              legendEl.style.bottom = `${infoContainerHeight}px`;
+          } else {
+              legendEl.style.bottom = '0px';
+          }
+      }
+
+      // Helper function to create and set up a panel
+      function createInfoPanel(id, title, contentHTML) {
+          const panel = L.DomUtil.create('div', 'info', container);
+          panel.id = id;
+
+          panel.innerHTML = `
+              <button class="close-button" aria-label="Close panel" tabindex="0">×</button>
+              <button class="info-toggle" aria-expanded="false" aria-controls="${id}-content" tabindex="0">↑ ${title}</button>
+              <div id="${id}-content" class="info-content" aria-hidden="true">
+                  ${contentHTML}
+              </div>
+          `;
+          
+          const toggleBtn = panel.querySelector('.info-toggle');
+          const closeBtn = panel.querySelector('.close-button');
+          const contentDiv = panel.querySelector('.info-content');
+          
+          function setPanelState(expanded) {
+              contentDiv.style.display = expanded ? 'block' : 'none';
+              closeBtn.style.display = expanded ? 'block' : 'none';
+              toggleBtn.innerHTML = expanded ? `↓ ${title}` : `↑ ${title}`;
+              toggleBtn.setAttribute('aria-expanded', String(expanded));
+              contentDiv.setAttribute('aria-hidden', String(!expanded));
+              setTimeout(adjustLegendPosition, 50); // Adjust legend after state change
+          }
+
+          const handleToggle = (e) => {
+              const isExpanded = toggleBtn.getAttribute('aria-expanded') === 'true';
+              setPanelState(!isExpanded);
+              e.stopPropagation();
+          };
+
+          const handleClose = (e) => {
+              setPanelState(false);
+              e.stopPropagation();
+          };
+
+          const handleKeydown = (e, action) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  action(e);
+              }
+          };
+
+          toggleBtn.addEventListener('click', handleToggle);
+          closeBtn.addEventListener('click', handleClose);
+          toggleBtn.addEventListener('keydown', (e) => handleKeydown(e, handleToggle));
+          closeBtn.addEventListener('keydown', (e) => handleKeydown(e, handleClose));
+
+          return panel;
+      }
+
+      // --- Create Info Panel ---
+      const infoContentHTML = `
+          <p><strong>Austria Temperature Map (2015-2024)</strong></p>
+          <p>This map displays temperature extremes across Austria at 1 kilometer resolution:</p>
+          <ul>
+              <li>Red shades: Highest maximum temperatures recorded</li>
+              <li>Blue shades: Lowest minimum temperatures recorded</li>
+          </ul>
+          <p>Each pixel represents a 1km² area, showing temperature data collected between 2015-2024.</p>
+          <p>Use the layer control in the top right to switch between maximum and minimum temperature views.</p>
+          <hr style="margin: 10px 0; border-top: 1px solid #666;">
+          <p><strong>Author:</strong> Anton Laushkin</p>
+          <p><strong>Data Source:</strong> <a href="https://data.hub.geosphere.at/dataset/inca-v1-1h-1km" target="_blank">INCA Stundendaten, GeoSphere Austria</a></p>
+      `;
+      createInfoPanel('info-panel', 'Info', infoContentHTML);
+
+      // --- Create Accessibility Panel ---
+      const accessibilityContentHTML = `
+          <p><strong>Keyboard Navigation Guide</strong></p>
+          <ul>
+              <li><strong>Pan Map:</strong> Use the Arrow keys (↑, ↓, ←, →).</li>
+              <li><strong>Zoom Map:</strong> Use the Plus (+) and Minus (-) keys.</li>
+              <li><strong>Search:</strong> Tab to the 🔍 icon. Note: Keyboard controls (Enter/Space) for search are currently not working due to the software being used not allowing it - this will be fixed in a future update.</li>
+              <li><strong>Switch Layers:</strong> Tab to the layer controls, then use the Arrow keys (↑, ↓) to switch between Max/Min temperature.</li>
+              <li><strong>Activate Controls:</strong> Press Space on any focused button or control.</li>
+          </ul>
+      `;
+      createInfoPanel('accessibility-panel', 'Accessibility', accessibilityContentHTML);
+
+      // Prevent map events when interacting with the main container
+      L.DomEvent.disableClickPropagation(container);
+      L.DomEvent.disableScrollPropagation(container);
+
+      return container;
+  };
+
+  infoContainer.addTo(map);
+
+  // Make layer control radio buttons accessible
+  map.on('add', function() {
+    var layerControls = document.querySelectorAll('.leaflet-control-layers input[type="radio"]');
+    layerControls.forEach(function(radio) {
+        radio.setAttribute('tabindex', '0');
+        radio.setAttribute('role', 'radio');
+        radio.setAttribute('aria-label', radio.nextElementSibling.textContent.trim());
+        
+        // Add keyboard navigation
+        radio.addEventListener('keydown', function(e) {
+            if (e.key === ' ' || e.key === 'Enter') {
+                e.preventDefault();
+                this.click();
+            }
+            // Arrow key navigation between radio buttons
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                var radios = Array.from(layerControls);
+                var currentIndex = radios.indexOf(this);
+                var nextIndex = e.key === 'ArrowDown' ? 
+                    (currentIndex + 1) % radios.length : 
+                    (currentIndex - 1 + radios.length) % radios.length;
+                radios[nextIndex].focus();
+                radios[nextIndex].click();
+            }
+        });
+    });
+  });
+
+  // Enable keyboard navigation
+  map.keyboard.enable();
+  
+  // Make map focusable
+  var mapElement = document.getElementById('map');
+  mapElement.setAttribute('tabindex', '0');
+  
+  // Add keyboard shortcuts for layer switching
+  document.addEventListener('keydown', function(e) {
+      if (document.activeElement === mapElement) {
+          if (e.key === 'm' || e.key === 'M') {
+              // Switch to max temperature layer
+              var maxRadio = document.querySelector('input[type="radio"][value="max"]');
+              if (maxRadio) maxRadio.click();
+          } else if (e.key === 'n' || e.key === 'N') {
+              // Switch to min temperature layer
+              var minRadio = document.querySelector('input[type="radio"][value="min"]');
+              if (minRadio) minRadio.click();
+          }
+      }
+  });
+
+  // Enhance layer control accessibility
+  var layerControl = document.querySelector('.leaflet-control-layers');
+  if (layerControl) {
+      layerControl.setAttribute('role', 'region');
+      layerControl.setAttribute('aria-label', 'Map layer controls');
+      
+      // Add instructions for screen readers
+      var instructions = document.createElement('div');
+      instructions.className = 'sr-only';
+      instructions.textContent = 'Use up and down arrow keys to switch between maximum and minimum temperature layers. Press M for maximum temperature, N for minimum temperature.';
+      layerControl.insertBefore(instructions, layerControl.firstChild);
+      
+      // Make radio buttons more accessible
+      var radios = layerControl.querySelectorAll('input[type="radio"]');
+      radios.forEach(function(radio) {
+          radio.setAttribute('role', 'radio');
+          radio.setAttribute('aria-label', radio.nextElementSibling.textContent.trim());
+      });
+  }
+
+  // Add screen reader announcements for layer changes
+  map.on('baselayerchange', function(e) {
+      var announcement = document.createElement('div');
+      announcement.setAttribute('role', 'status');
+      announcement.setAttribute('aria-live', 'polite');
+      announcement.className = 'sr-only';
+      announcement.textContent = 'Switched to ' + e.name + ' layer';
+      document.body.appendChild(announcement);
+      setTimeout(function() {
+          document.body.removeChild(announcement);
+      }, 1000);
+  });
+</script>
+</body>
+</html>

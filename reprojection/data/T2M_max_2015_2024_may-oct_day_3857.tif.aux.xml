@@ -1,0 +1,12 @@
+<PAMDataset>
+  <PAMRasterBand band="1">
+    <Description>Maximum Temperature (°C)</Description>
+    <Metadata>
+      <MDI key="STATISTICS_MAXIMUM">43.351570584991</MDI>
+      <MDI key="STATISTICS_MEAN">33.854780221668</MDI>
+      <MDI key="STATISTICS_MINIMUM">11.32930826499</MDI>
+      <MDI key="STATISTICS_STDDEV">4.6270784466313</MDI>
+      <MDI key="STATISTICS_VALID_PERCENT">93.97</MDI>
+    </Metadata>
+  </PAMRasterBand>
+</PAMDataset>
